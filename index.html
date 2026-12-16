@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Twin Toàn Trường CTUT &amp; Tòa nhà C (3D Campus)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-row">
+          <span class="brand-badge">CTUT 3D CAMPUS</span>
+          <span class="brand-badge badge-pv" id="pv-badge">77,76 kWp PV</span>
+        </div>
+        <h1 id="project-title">Toàn trường CTUT — Tòa nhà C 3D</h1>
+        <p class="subtitle" id="project-subtitle">Đang tải khuôn viên &amp; IFC V7...</p>
+      </div>
+
+      <section class="panel-section">
+        <div class="section-row">
+          <span class="section-title">Lớp MEP &amp; Không gian</span>
+          <label class="xray-pill" title="Làm mờ vỏ tường/sàn để lộ toàn bộ tuyến ống, tủ điện và thiết bị">
+            <input type="checkbox" id="toggle-xray" /> X-Ray Vỏ
+          </label>
+        </div>
+        <div class="layer-grid">
+          <label class="toggle-chip"><input type="checkbox" data-layer="cable_carriers" checked /> <i class="dot dot-cable"></i> Tuyến ống cáp</label>
+          <label class="toggle-chip"><input type="checkbox" data-layer="mep_devices" checked /> <i class="dot dot-mep"></i> Đèn·Quạt·Tủ</label>
+          <label class="toggle-chip"><input type="checkbox" data-layer="solar" checked /> <i class="dot dot-pv"></i> Pin mái (108)</label>
+          <label class="toggle-chip"><input type="checkbox" data-layer="spaces" checked /> <i class="dot dot-space"></i> Không gian (90)</label>
+          <label class="toggle-chip"><input type="checkbox" data-layer="architecture" checked /> <i class="dot dot-arch"></i> Vỏ xây dựng</label>
+          <label class="toggle-chip"><input type="checkbox" id="toggle-landscape" checked /> <i class="dot dot-land"></i> Khuôn viên CTUT</label>
+          <label class="toggle-chip"><input type="checkbox" id="toggle-pvflow" checked /> <i class="dot dot-flow"></i> Dòng điện PV</label>
+          <label class="toggle-chip"><input type="checkbox" id="toggle-labels" checked /> <i class="dot dot-lbl"></i> Nhãn nổi 3D</label>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-row">
+          <span class="section-title">Bóc tách tầng</span>
+          <span class="mono-val" id="explode-val">0.0 m</span>
+        </div>
+        <input id="explode-slider" type="range" min="0" max="6" step="0.2" value="0" />
+      </section>
+
+      <section class="panel-section">
+        <div class="section-row">
+          <span class="section-title">Tầng &amp; Phụ tải lắp đặt</span>
+          <div class="mini-actions">
+            <button id="btn-show-all" type="button">Hiện hết</button>
+            <button id="btn-hide-all" type="button">Ẩn hết</button>
+          </div>
+        </div>
+        <div id="storey-list" class="storey-list"></div>
+      </section>
+
+      <section class="panel-section room-section">
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" data-tab="campus">Khu nhà (<span id="campus-count">10</span>)</button>
+          <button type="button" class="tab-btn" data-tab="rooms">Phòng C (<span id="room-count">0</span>)</button>
+          <button type="button" class="tab-btn" data-tab="panels">Tủ DB (7)</button>
+        </div>
+        <div id="tab-campus" class="tab-pane">
+          <div id="campus-list" class="room-list"></div>
+        </div>
+        <div id="tab-rooms" class="tab-pane hidden">
+          <input id="room-search" type="search" placeholder="Tìm mã phòng, tên, tầng..." />
+          <div id="room-list" class="room-list"></div>
+        </div>
+        <div id="tab-panels" class="tab-pane hidden">
+          <div id="panel-list" class="room-list"></div>
+        </div>
+      </section>
+    </aside>
+
+    <main class="viewport-wrap">
+      <div id="canvas-container"></div>
+
+      <div class="hud-top-left toolbar">
+        <button id="btn-toggle-sidebar" type="button" title="Thu gọn / mở bảng điều khiển">◧ Thu gọn</button>
+        <button id="view-campus" type="button" class="btn-accent">Toàn trường</button>
+        <button id="view-iso" type="button">Góc Tòa C</button>
+        <button id="view-mep" type="button">Soi điện C</button>
+        <button id="view-top" type="button">Mặt bằng tổng</button>
+        <button id="view-front" type="button">Đường NVC</button>
+        <button id="btn-autorotate" type="button">↻ Tự xoay</button>
+        <button id="view-reset" type="button">Đặt lại</button>
+      </div>
+
+      <div class="hud-top-right metrics">
+        <div><span>Lắp đặt IFC</span><strong id="hud-installed">89,76 kW</strong></div>
+        <div><span>FPS</span><strong id="hud-fps">--</strong></div>
+        <div><span>GLB</span><strong id="hud-glb">--</strong></div>
+        <div><span>Tải</span><strong id="hud-load">--</strong></div>
+        <div><span>Tam giác</span><strong id="hud-tris">--</strong></div>
+      </div>
+
+      <div class="heatmap-legend" id="heatmap-legend">
+        <span>Mật độ W/m²:</span>
+        <div class="legend-bar"></div>
+        <div class="legend-labels"><span>0</span><span>20</span><span>≥40 (Cảnh báo)</span></div>
+      </div>
+
+      <div class="inspector-card hidden" id="inspector-card">
+        <div class="inspector-header">
+          <div>
+            <div class="inspector-kicker" id="insp-storey">Tầng</div>
+            <h2 id="insp-title">Phòng</h2>
+          </div>
+          <button id="insp-close" type="button" title="Đóng">✕</button>
+        </div>
+        <div class="insp-sim-banner" id="insp-sim-banner"></div>
+        <div id="insp-campus-body" class="insp-campus-body hidden"></div>
+        <dl class="inspector-dl" id="insp-room-dl">
+          <dt>Chiếu sáng</dt><dd id="insp-light">--</dd>
+          <dt>Quạt trần</dt><dd id="insp-fan">--</dd>
+          <dt>Ổ cắm</dt><dd id="insp-outlet">--</dd>
+          <dt>Công tắc / Tủ</dt><dd id="insp-sw-db">--</dd>
+          <dt>Tổng lắp đặt</dt><dd id="insp-total-w">--</dd>
+          <dt>Diện tích / Thể tích</dt><dd id="insp-geom">--</dd>
+          <dt>Chức năng</dt><dd id="insp-func">--</dd>
+          <dt>GlobalId</dt><dd class="mono-gid" id="insp-gid">--</dd>
+          <dt>Nguồn thông số</dt><dd id="insp-src">--</dd>
+        </dl>
+      </div>
+
+      <section class="bems-dock" id="bems-dock">
+        <div class="bems-controls">
+          <div class="bems-head">
+            <span class="section-title">Thời gian thực &amp; Phụ tải 24h</span>
+            <span class="sky-pill" id="sky-phase">☀ Ban ngày</span>
+            <span class="alert-pill hidden" id="alert-pill">0 cảnh báo</span>
+          </div>
+          <div class="time-row">
+            <button id="btn-realtime" type="button" class="btn-accent" title="Đồng bộ đồng hồ hệ thống">⏱ Giờ thực</button>
+            <button id="btn-play" type="button">▶ Tua 24h</button>
+            <input id="minute-slider" type="range" min="0" max="1439" step="1" value="840" />
+            <input id="time-picker" type="time" value="14:00" title="Chọn giờ phút chính xác" />
+          </div>
+          <div class="scenario-row">
+            <label class="radio-chip"><input type="radio" name="scenario" value="opt" checked /> Tối ưu BEMS</label>
+            <label class="radio-chip"><input type="radio" name="scenario" value="base" /> Cơ sở (Baseline)</label>
+            <label class="toggle-chip mini"><input type="checkbox" id="toggle-heatmap" checked /> Heatmap 3D</label>
+            <label class="toggle-chip mini warn"><input type="checkbox" id="toggle-overload" /> Thử quá tải T3 &amp; T5</label>
+          </div>
+          <div class="kpi-strip">
+            <div class="kpi"><span>Phụ tải giờ</span><strong id="kpi-load">-- kW</strong></div>
+            <div class="kpi"><span>Phát PV mái</span><strong class="c-pv" id="kpi-pv">-- kW</strong></div>
+            <div class="kpi"><span>Lấy từ lưới</span><strong id="kpi-grid">-- kW</strong></div>
+            <div class="kpi"><span>24h (Tối ưu/CS)</span><strong class="c-save" id="kpi-kwh">--</strong></div>
+          </div>
+        </div>
+        <div class="bems-chart-wrap">
+          <svg id="load-chart" viewBox="0 0 520 128" preserveAspectRatio="none"></svg>
+          <div class="chart-legend">
+            <span><i class="ln ln-base"></i> Cơ sở (kW)</span>
+            <span><i class="ln ln-opt"></i> Tối ưu BEMS (kW)</span>
+            <span><i class="ln ln-pv"></i> PV mái 77,76 kWp (kW)</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="loading-overlay" id="loading-overlay">
+        <div class="spinner"></div>
+        <div id="loading-text">Đang nạp mô hình MEP &amp; Điện building_6F.glb...</div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
